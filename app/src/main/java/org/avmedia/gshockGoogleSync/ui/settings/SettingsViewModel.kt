@@ -22,7 +22,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import org.avmedia.gshockGoogleSync.di.GShockRepository
+import org.avmedia.gshockGoogleSync.data.repository.GShockRepository
 import org.avmedia.gshockGoogleSync.ActionContainer
 import org.avmedia.gshockGoogleSync.session.ChangeTracker
 import org.avmedia.gshockGoogleSync.session.ComponentId
@@ -113,7 +113,6 @@ constructor(
                 OperationSound(),
                 Light(),
                 PowerSavingMode(),
-                Font(),
                 TimeAdjustment(appContext),
             )
         updateSettingsAndMap(filter(newSettings))
@@ -124,7 +123,6 @@ constructor(
             val settingsJson = Gson().toJsonTree(settings).asJsonObject
             val settingStr = Gson().toJson(settingsJson)
             updateSettingsAndMap(fromJson(settingStr))
-            // The values were just re-read from the watch: this is the new baseline.
             snapshot().let { changes.setBaseline(it, it) }
         }
     }
@@ -198,17 +196,12 @@ constructor(
         var timeAdjustmentNotifications: Boolean =
             LocalDataStorage.getTimeAdjustmentNotification(appContext),
         var fineAdjustment: Int = LocalDataStorage.getFineTimeAdjustment(appContext),
+        var ntpServer: String = LocalDataStorage.getNtpServer(appContext),
     ) : Setting("Time Adjustment") {
         override suspend fun save() {
             LocalDataStorage.setTimeAdjustmentNotification(appContext, timeAdjustmentNotifications)
             LocalDataStorage.setFineTimeAdjustment(appContext, fineAdjustment)
-        }
-    }
-
-    data class Font(var font: FontType = FontType.STANDARD) : Setting("Font") {
-        enum class FontType(val value: String) {
-            STANDARD("Standard"),
-            CLASSIC("Classic")
+            LocalDataStorage.setNtpServer(appContext, ntpServer)
         }
     }
 
@@ -216,11 +209,9 @@ constructor(
         return settings.filter { setting ->
             when (setting) {
                 is PowerSavingMode -> watchFeatureManager.isFeatureSupported("settings.power_saving")
-                is Font -> watchFeatureManager.isFeatureSupported("settings.multiple_fonts")
                 else -> true
             }
-        } as
-                ArrayList<Setting>
+        } as ArrayList<Setting>
     }
 
     @Synchronized
@@ -244,7 +235,6 @@ constructor(
                 "timeFormat" -> handleTimeFormat(value, updatedObjects)
                 "dateFormat" -> handleDateFormat(value, updatedObjects)
                 "language" -> handleLanguage(value, updatedObjects)
-                "font" -> handleFont(value, updatedObjects)
             }
         }
 
@@ -339,19 +329,6 @@ constructor(
         updatedObjects.add(setting)
     }
 
-    private fun handleFont(value: Any, updatedObjects: MutableSet<Setting>) {
-        if (watchFeatureManager.isFeatureSupported("settings.multiple_fonts")) {
-            val setting = state.value.settingsMap[Font::class.java] as Font
-            setting.font =
-                if (value == Font.FontType.CLASSIC.value) {
-                    Font.FontType.CLASSIC
-                } else {
-                    Font.FontType.STANDARD
-                }
-            updatedObjects.add(setting)
-        }
-    }
-
     @SuppressLint("SimpleDateFormat")
     private suspend fun getSmartDefaults(): ArrayList<Setting> {
         val smartSettings = arrayListOf<Setting>()
@@ -413,12 +390,6 @@ constructor(
             val powerSavings = PowerSavingMode(enablePowerSetting)
             smartSettings.add(powerSavings)
         }
-        if (watchFeatureManager.isFeatureSupported("settings.multiple_fonts")) {
-            val currentFontName = api.getSettings().font
-            val newFontName = if (currentFontName == "Classic") Font.FontType.CLASSIC else Font.FontType.STANDARD
-            val font = Font(newFontName)
-            smartSettings.add(font)
-        }
 
         val notifyMe = LocalDataStorage.getTimeAdjustmentNotification(appContext)
         val timeAdjustment =
@@ -473,11 +444,6 @@ constructor(
             state.value.settingsMap[TimeAdjustment::class.java] as TimeAdjustment
         settings.timeAdjustment = timeAdjustment.timeAdjustment
         settings.adjustmentTimeMinutes = timeAdjustment.adjustmentTimeMinutes
-
-        if (watchFeatureManager.isFeatureSupported("settings.multiple_fonts")) {
-            val fontSetting: Font = state.value.settingsMap[Font::class.java] as Font
-            settings.font = fontSetting.font.value
-        }
 
         return settings
     }

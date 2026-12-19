@@ -77,8 +77,6 @@ fun AlarmsScreen(alarmViewModel: AlarmViewModel = hiltViewModel()) {
                     .verticalScroll(rememberScrollState())
                     .fillMaxWidth()
             ) {
-                // The H5600 family's smart alarm, as its own card above the normal alarms.
-                if (smartAlarmShown()) SmartAlarmSection()
                 AlarmList()
                 AlarmChimeSwitch(
                     onUpdate = { isChecked -> alarmViewModel.toggleHourlyChime(isChecked) }

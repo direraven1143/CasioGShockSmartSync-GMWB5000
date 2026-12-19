@@ -83,21 +83,6 @@ object LocalDataStorage {
         }
     }
 
-    /** Writes [values] in one write: a null value removes its key. */
-    suspend fun putAllAndWait(context: Context, values: Map<String, String?>) {
-        if (values.isEmpty()) return
-        cache = context.dataStore.edit { preferences ->
-            for ((k, v) in values) if (v == null) preferences.remove(stringPreferencesKey(k)) else preferences[stringPreferencesKey(k)] = v
-        }
-    }
-
-    /** Removes every key [drop] says yes to, in one write. */
-    suspend fun deleteMatching(context: Context, drop: (String) -> Boolean) {
-        cache = context.dataStore.edit { preferences ->
-            preferences.asMap().keys.filter { drop(it.name) }.forEach { preferences.remove(it) }
-        }
-    }
-
     /**
      * Reads all key-value pairs from the DataStore and returns them as a JSONObject.
      * This is useful for backups or exporting settings.
@@ -133,12 +118,12 @@ object LocalDataStorage {
         putBoolean(context, "timeAdjustmentNotification", value)
     }
 
-    fun getVoiceVerbose(context: Context): Boolean {
-        return getBoolean(context, "voiceVerbose", true)
+    fun getNtpServer(context: Context): String {
+        return get(context, "ntpServer", "time.cloudflare.com") ?: "time.cloudflare.com"
     }
 
-    suspend fun setVoiceVerbose(context: Context, value: Boolean) {
-        putBoolean(context, "voiceVerbose", value)
+    suspend fun setNtpServer(context: Context, server: String) {
+        putAndWait(context, "ntpServer", server.trim())
     }
 
     fun getFineTimeAdjustment(context: Context): Int {

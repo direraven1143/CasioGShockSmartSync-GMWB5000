@@ -4,33 +4,19 @@ plugins {
     alias(libs.plugins.hilt.android)
     alias(libs.plugins.kotlin.kapt)
     alias(libs.plugins.compose.compiler)
-    alias(libs.plugins.roborazzi)
 }
 
 android {
     namespace = 'org.avmedia.gshockGoogleSync'
     compileSdk = 37
-
-    flavorDimensions "distribution"
-    productFlavors {
-        github {
-            dimension "distribution"
-        }
-        playStore {
-            dimension "distribution"
-        }
-    }
+    buildToolsVersion = "37.0.0"
 
     defaultConfig {
-        applicationId = "org.avmedia.gshockGoogleSync"
+        applicationId = "org.avmedia.gmwb5000sync"
         minSdk = 26
         targetSdk = 37
-        versionCode = 42946
-        versionName = "42.9.46"
-        buildConfigField "String", "LIBRARY_VERSION", "\"GShockAPI ${libs.versions.gshockapi.get()}\""
-        // DW-H5600 health functions: on by default; -Ph5600.health.enabled=false (or h5600.health.enabled=false in gradle.properties)
-        // builds without them. The watch still connects and works as before, it just has no health.
-        buildConfigField "boolean", "H5600_HEALTH_ENABLED", "${(project.findProperty('h5600.health.enabled') ?: 'true').toString().toBoolean()}"
+        versionCode = 5
+        versionName = "1.0.4-gmwb5000"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -39,52 +25,8 @@ android {
         targetCompatibility = JavaVersion.VERSION_21
     }
 
-    kotlin {
-        jvmToolchain(21)
-    }
-
-    signingConfigs {
-        // One fixed throwaway key for the test builds, so each test APK installs over the
-        // previous one (a fresh key per CI run makes the phone refuse the update). Not used for release.
-        // The file name and the ".webhook" id suffix below stay: a new id or key would not update the installed app.
-        testApk {
-            storeFile file("webhook-test-debug.keystore")
-            storePassword "android"
-            keyAlias "androiddebugkey"
-            keyPassword "android"
-        }
-        release {
-            // These environment variables will be set in GitHub Actions
-            def ksPath = System.getenv("KEYSTORE_PATH") ?: "release.keystore"
-            def ksFile = file(ksPath)
-            if (ksFile.exists()) {
-                storeFile ksFile
-                storePassword System.getenv("KEYSTORE_PASSWORD")
-                keyAlias System.getenv("KEY_ALIAS")
-                keyPassword System.getenv("KEY_PASSWORD")
-            }
-        }
-    }
-
     buildTypes {
-        debug {
-            signingConfig signingConfigs.testApk
-            // Installs beside the release build; the label is set in src/debug/res/values/strings.xml.
-            // applicationIdSuffix ".webhook"
-            // The test APK build passes -PminifyTest: R8 and resource shrinking, same applicationId and key.
-            // Unit tests and screenshots run without it. Remove the property from test-apk.yml to switch it off.
-            if (project.hasProperty('minifyTest')) {
-                optimization {
-                    enable = true
-                }
-                shrinkResources = true
-                proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro', 'proguard-test-rules.pro'
-            }
-        }
         release {
-            if (signingConfigs.release.storeFile != null) {
-                signingConfig signingConfigs.release
-            }
             optimization {
                 enable = true
             }
@@ -102,18 +44,6 @@ android {
             excludes += '/META-INF/{AL2.0,LGPL2.1}'
         }
     }
-    testOptions {
-        unitTests {
-            // Robolectric (the screenshot tests) needs the merged resources and assets.
-            includeAndroidResources = true
-            // A failing test prints its assertion message in the CI log (the reports are not uploaded).
-            all {
-                testLogging { exceptionFormat = 'full'; events 'failed' }
-                systemProperty 'robolectric.dependency.repo.url', 'https://repo1.maven.org/maven2'
-            }
-        }
-    }
-
     lint {
         disable 'TypographyFractions', 'TypographyQuotes', 'MissingTranslation'
     }
@@ -121,51 +51,25 @@ android {
 
 dependencies {
     implementation(libs.gshockapi)
-    // implementation project(':api')
 
-    implementation(project(':h5600-support'))
-
-    // The plugin interface (ExcuseMi/smartsync-plugins, JitPack); plugins depend on it only.
-    implementation(libs.smartsync.plugin.api)
-    // Plugins shipped with the app (found by ServiceLoader at start; off until the person turns one on, except the
-    // app's own Home Assistant plugin where it was set up before).
-    implementation(libs.smartsync.plugin.homeassistant)
-    implementation(libs.smartsync.plugin.healthconnect)
-    implementation(libs.smartsync.plugin.trmnl)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.appcompat)
-    implementation(project(':ui-common'))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.material3)
     implementation(libs.androidx.lifecycle.livedata.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.ktx)
     implementation(libs.androidx.navigation.fragment.ktx)
     implementation(libs.androidx.navigation.ui.ktx)
-    implementation libs.transport.api
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
-    testImplementation(libs.robolectric)
-    testImplementation(libs.roborazzi)
-    testImplementation(libs.roborazzi.compose)
-    testImplementation(libs.compose.ui.test.junit4)
-    debugImplementation(libs.compose.ui.test.manifest)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     implementation(libs.hilt.android)
     kapt(libs.hilt.compiler)
     kapt(libs.androidx.hilt.compiler)
-    implementation(libs.androidx.camera.core)
-    implementation(libs.androidx.camera.lifecycle)
-    implementation(libs.androidx.camera.camera2)
-    implementation(libs.androidx.camera.view)
-    implementation(libs.androidx.camera.extensions)
-    implementation(libs.androidx.exifinterface)
-    implementation(libs.adhan2)
     implementation(libs.gson)
-    implementation(libs.rrule)
-    implementation (libs.timber)
-    implementation(libs.sunrisesunsetcalculator)
+    implementation(libs.timber)
     implementation(libs.androidx.hilt.navigation.compose)
     implementation(libs.androidx.hilt.navigation.fragment)
     implementation(libs.androidx.lifecycle.service)
@@ -174,10 +78,6 @@ dependencies {
     debugImplementation(libs.compose.ui.tooling)
     implementation(libs.compose.ui.tooling.preview)
 
-    implementation(libs.okhttp)
-    implementation(libs.androidx.work.runtime.ktx)
-    implementation(libs.room.runtime)
-    implementation(libs.room.ktx)
     implementation(libs.androidx.datastore.preferences)
     implementation(libs.androidx.datastore.preferences.core)
 
@@ -186,7 +86,6 @@ dependencies {
     implementation(libs.androidx.core.splashscreen)
 }
 
-// Allow references to generated code
 kapt {
     correctErrorTypes = true
 }

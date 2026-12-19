@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.avmedia.gshockGoogleSync.session.SessionManager
-import org.avmedia.gshockGoogleSync.watch.WatchInfoH5600Features
 import org.avmedia.gshockapi.WatchInfo
 import timber.log.Timber
 import javax.inject.Inject
@@ -47,7 +46,6 @@ class WatchFeatureManager @Inject constructor(
         "locale.time_format" to { WatchInfo.hasTimeFormat },
         "locale.week_language" to { WatchInfo.weekLanguageSupported },
         "settings.power_saving" to { WatchInfo.hasPowerSavingMode },
-        "settings.do_not_disturb" to { WatchInfo.hasDoNotDisturb },
         "settings.multiple_fonts" to { WatchInfo.hasMultipleFonts },
         "light.auto_light" to { WatchInfo.hasAutoLight },
         "light.duration" to { WatchInfo.hasLight },
@@ -59,8 +57,7 @@ class WatchFeatureManager @Inject constructor(
         "time.temperature" to { WatchInfo.hasTemperature },
         "actions.find_phone" to { WatchInfo.findButtonUserDefined },
         "actions.reminders" to { WatchInfo.hasReminders },
-        // An H5600 in a build without its health is no step counter: its steps come as a LifeLog, and reading it as a counter would start a transfer.
-        "time.step_counter" to { WatchInfo.hasStepCounter && !WatchInfoH5600Features.isHealthDisabledH5600() },
+        "time.step_counter" to { WatchInfo.hasStepCounter },
         "alarms.chime" to { WatchInfo.chimeInSettings },
         "time_adjustment.supported" to { WatchInfo.hasTimeAdjustment },
         "time_adjustment.always_connected" to { WatchInfo.alwaysConnected },

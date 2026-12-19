@@ -6,6 +6,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import org.avmedia.gshockGoogleSync.services.WatchSyncForegroundService
+import org.avmedia.gshockGoogleSync.services.WatchWakeLock
 import org.avmedia.gshockapi.ProgressEvents
 import timber.log.Timber
 
@@ -26,14 +28,16 @@ class BleScanReceiver : BroadcastReceiver() {
         }
 
         scanResults?.forEach { result ->
-            org.avmedia.gshockapi.ble.BleTestLog.advertisement(result)
             result.device?.address?.let { address ->
                 val upperAddress = address.uppercase()
                 if (!CompanionDeviceEventGate.recordBleEvent(upperAddress, "DeviceAppeared")) {
                     Timber.d("BleScanReceiver: suppressing DeviceAppeared for $upperAddress")
                     return@let
                 }
-                Timber.i("BleScanReceiver found device: $upperAddress")
+                Timber.i("BleScanReceiver found device: $upperAddress — acquiring wake lock and promoting foreground service")
+                // Keep CPU awake immediately while screen is off/locked during BLE connect + actions.
+                WatchWakeLock.acquire(context)
+                WatchSyncForegroundService.start(context)
                 ProgressEvents.onNext("DeviceAppeared", upperAddress)
             }
         }

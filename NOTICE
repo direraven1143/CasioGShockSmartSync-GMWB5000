@@ -1,0 +1,28 @@
+GMW-B5000 Sync
+Copyright 2026 direraven1143 (fork contributors)
+
+This product is an unofficial derivative work forked from:
+  CasioGShockSmartSync
+  https://github.com/izivkov/CasioGShockSmartSync
+  Licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Uses the GShockAPI library:
+  https://github.com/izivkov/GShockAPI
+
+Summary of modifications in this fork:
+- Focused specifically on the Casio GMW-B5000 with applicationId
+  `org.avmedia.gmwb5000sync` (installs alongside upstream).
+- Added a pure-Kotlin RFC 4330 SNTP client (`time/SntpClient.kt`) defaulting
+  to `time.cloudflare.com` with failover and live phone-timezone syncing.
+- Updated `ui/actions/WatchTimeUpdater.kt` to await BLE setup writes before
+  sampling NTP time and bypass two GShockAPI 1.9.0 TimeIO accuracy bugs.
+- Aligned `ui/time/RealTimeClock.kt` ticks to NTP whole-second boundaries.
+- Added World Time slots 1-5 editor (`ui/worldtime/`).
+- Improved background reliability on Android 12+ and Xiaomi/Poco HyperOS
+  (CompanionDeviceManager watch profile, balanced PendingIntent BLE scan,
+  foreground services, boot/update receiver, and shared partial wake lock).
+- Hardened Find My Phone for locked/screen-off operation (mediaPlayback FGS,
+  alarm vibration, DND-safe volume handling, ToneGenerator fallback,
+  debounced lift-to-stop, and notification Stop action).
+- Removed unrelated watch-model code, voice/health/calendar/remote-control
+  features, and unused dependencies/permissions.

@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.stateIn
-import org.avmedia.gshockGoogleSync.di.GShockRepository
+import org.avmedia.gshockGoogleSync.data.repository.GShockRepository
 import timber.log.Timber
 import java.util.UUID
 import javax.inject.Inject
@@ -121,14 +121,7 @@ class SessionManager @Inject constructor(
             Timber.w("Ignoring setup complete: no active session")
             return
         }
-        if (session.state.value.link != LinkState.UP && isForDifferentDevice(session, device)) {
-            // Another watch connected while the first was away: that visit is over.
-            session.close("Another watch connected")
-            onConnecting(device).markSetupComplete()
-            return
-        }
         device?.let(session::attachDevice)
-        session.onLinkRestored()
         session.markSetupComplete()
     }
 
@@ -175,7 +168,6 @@ class SessionManager @Inject constructor(
                 return
             }
             current.close(reason, device, isError)
-            AlwaysConnectedAllow.turnOff(current.device?.address ?: device?.address)
         }
     }
 
@@ -192,19 +184,6 @@ class SessionManager @Inject constructor(
     fun onRunActionsRequested() {
         activeSession?.beginRunActions()
             ?: Timber.w("Ignoring run-actions request: no active session")
-    }
-
-    /** The address of the watch of the active session (its reported one, else its link's), or null. */
-    fun connectedAddress(): String? =
-        activeSession?.let { it.state.value.watch.address.ifBlank { it.device?.address.orEmpty() } }?.takeIf { it.isNotBlank() }
-
-    /** The person chose another watch: the connected one is let go once, its session ends (no reconnect wait). */
-    fun letGo(reason: String = "Another watch chosen") {
-        Timber.i("Letting the connected watch go: $reason")
-        val addr = activeSession?.device?.address
-        activeSession?.close(reason)
-        AlwaysConnectedAllow.turnOff(addr)
-        runCatching { repository.disconnect() }.onFailure { Timber.e(it, "Disconnect failed") }
     }
 
     /** The button that started the current connection, or null before the first connection is Ready. */
@@ -226,9 +205,6 @@ class SessionManager @Inject constructor(
 
     private fun ensureActiveSession(device: BluetoothDevice?): Session =
         activeSession ?: createSession(device)
-
-    /** Whether the active session's watch keeps its link (inactivity, drops). */
-    fun keepsLinkNow(): Boolean = false
 
     private fun isForDifferentDevice(session: Session, device: BluetoothDevice?): Boolean {
         val sessionDevice = session.device ?: return false

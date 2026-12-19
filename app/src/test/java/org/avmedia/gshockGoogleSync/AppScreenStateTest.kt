@@ -2,15 +2,10 @@ package org.avmedia.gshockGoogleSync
 
 import org.avmedia.gshockGoogleSync.session.ConnectionButton
 import org.avmedia.gshockGoogleSync.session.EntryReason
-import org.avmedia.gshockGoogleSync.session.BackgroundConnection
 import org.avmedia.gshockGoogleSync.session.SessionPhase
 import org.avmedia.gshockGoogleSync.session.SessionState
-import org.avmedia.gshockGoogleSync.h5600.history.resolveDistanceKm
-import org.avmedia.gshockapi.model.StepCounterData
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppScreenStateTest {
@@ -38,22 +33,6 @@ class AppScreenStateTest {
     }
 
     @Test
-    fun spinnerShowsOnlyDuringForegroundConnection() {
-        val wasActive = BackgroundConnection.active
-        try {
-            BackgroundConnection.active = false
-            assertTrue(screenFor(SessionState(phase = SessionPhase.Connecting)).showConnectionSpinner)
-            assertFalse(screenFor(SessionState(phase = SessionPhase.Closed("Watch Disconnected"))).showConnectionSpinner)
-            assertFalse(screenFor(ready(EntryReason.NORMAL)).showConnectionSpinner)
-
-            BackgroundConnection.active = true
-            assertFalse(screenFor(SessionState(phase = SessionPhase.Connecting)).showConnectionSpinner)
-        } finally {
-            BackgroundConnection.active = wasActive
-        }
-    }
-
-    @Test
     fun readySessionOpensTheScreenForItsEntryReason() {
         assertEquals(AppScreen.MAIN_NAVIGATION, screenFor(ready(EntryReason.NORMAL)).screen)
         assertEquals(AppScreen.CONTENT_SELECTOR, screenFor(ready(EntryReason.CONTENT_SELECTOR)).screen)
@@ -72,12 +51,12 @@ class AppScreenStateTest {
     }
 
     @Test
-    fun connectionEndingNormallyReturnsToPreConnectionScreen() {
+    fun connectionEndingNormallyReturnsToInitialScreen() {
         val state = SessionState(
             phase = SessionPhase.Closed("Watch Disconnected"),
             button = ConnectionButton.NORMAL
         )
-        assertEquals(AppScreen.PRE_CONNECTION, screenFor(state).screen)
+        assertEquals(AppScreen.INITIAL, screenFor(state).screen)
     }
 
     @Test
@@ -110,50 +89,11 @@ class AppScreenStateTest {
         assertEquals(EntryReason.RUN_ACTIONS, EntryReason.forButton(ConnectionButton.FROM_ACTION))
         assertEquals(EntryReason.RUN_ACTIONS, EntryReason.forButton(ConnectionButton.AUTOMATIC_SYNC))
         assertEquals(EntryReason.CONTENT_SELECTOR, EntryReason.forButton(ConnectionButton.FIND))
-        assertEquals(EntryReason.NORMAL, EntryReason.forButton(ConnectionButton.ALWAYS_CONNECTED))
+        assertEquals(EntryReason.BACKGROUND, EntryReason.forButton(ConnectionButton.ALWAYS_CONNECTED))
     }
 
     @Test
-    fun rejectsImplausibleWatchDistanceForCurrentSteps() {
-        val stepData = StepCounterData(
-            hourlySteps = emptyList(),
-            dailyHistory = emptyList(),
-            currentDaySteps = 5306,
-            distanceMeters = 1900,
-        )
-
-        val actual = resolveDistanceKm(stepData, strideMeters = 0.76f)
-        val expected = (5306f * 0.76f) / 1000f
-
-        assertEquals(expected, actual, 0.05f)
-    }
-
-    @Test
-    fun alwaysConnectedConnectionNavigatesToMainNavigation() {
-        assertEquals(AppScreen.MAIN_NAVIGATION, screenFor(ready(EntryReason.NORMAL)).screen)
-    }
-
-    @Test
-    fun foregroundDoesNotChangeOtherScreens() {
-        assertEquals(AppScreen.RUN_ACTIONS, AppScreenState.navigationFor(ready(EntryReason.RUN_ACTIONS), appInForeground = true).screen)
-        assertEquals(AppScreen.INITIAL, AppScreenState.navigationFor(SessionState(), appInForeground = true).screen)
-        val running = ready(EntryReason.BACKGROUND, ConnectionButton.ALWAYS_CONNECTED, runningActions = true)
-        assertEquals(AppScreen.RUN_ACTIONS, AppScreenState.navigationFor(running, appInForeground = true).screen)
-    }
-}
-
-class HaScreenStateTest {
-    private val ready = SessionState(
-        phase = SessionPhase.Ready(EntryReason.NORMAL),
-        button = ConnectionButton.ALWAYS_CONNECTED
-    )
-
-    @Test
-    fun homeAssistantScreenStaysWhateverTheWatchDoes() {
-        val closed = ready.copy(phase = SessionPhase.Closed("Watch disconnected"))
-        assertEquals(AppScreen.PLUGIN, AppScreenState.navigationFor(ready, pluginOpen = true).screen)
-        assertEquals(AppScreen.PLUGIN, AppScreenState.navigationFor(closed, pluginOpen = true).screen)
-        assertEquals(AppScreen.PLUGIN, AppScreenState.navigationFor(SessionState(), pluginOpen = true).screen)
-        assertEquals(AppScreen.MAIN_NAVIGATION, AppScreenState.navigationFor(ready, pluginOpen = false).screen)
+    fun alwaysConnectedConnectionStaysOnTheInitialScreen() {
+        assertEquals(AppScreen.INITIAL, screenFor(ready(EntryReason.BACKGROUND)).screen)
     }
 }

@@ -19,7 +19,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import org.avmedia.gshockGoogleSync.R
@@ -30,22 +29,11 @@ import org.avmedia.gshockGoogleSync.ui.common.InfoButton
 import org.avmedia.gshockGoogleSync.ui.common.LocalWatchFeatureManager
 import org.avmedia.gshockGoogleSync.ui.common.ScreenTitle
 import org.avmedia.gshockGoogleSync.ui.common.WatchFeature
-import org.avmedia.gshockGoogleSync.h5600.H5600Feature
-import org.avmedia.gshockGoogleSync.watch.WatchInfoH5600Features
-import org.avmedia.gshockGoogleSync.ui.watchhealth.WatchHealthLinks
 import org.avmedia.gshockGoogleSync.utils.Utils
 
 @SuppressLint("MutableCollectionMutableState")
 @Composable
-fun SettingsScreen(
-    onOpenPlugins: () -> Unit = {},
-    onOpenAbout: () -> Unit = {},
-    onOpenWatchFace: () -> Unit = {},
-    onOpenWatchHealth: () -> Unit = {},
-    onOpenNotifications: () -> Unit = {},
-    onOpenWorkouts: () -> Unit = {},
-    onOpenTide: () -> Unit = {},
-) {
+fun SettingsScreen() {
     GShockSmartSyncTheme {
         Surface(
             modifier = Modifier.fillMaxSize(),
@@ -60,9 +48,7 @@ fun SettingsScreen(
                         .padding(0.dp)
                         .fillMaxWidth()
                 ) {
-                    SettingsList(onOpenWatchFace, onOpenWatchHealth, onOpenNotifications, onOpenWorkouts, onOpenTide)
-                    // Last: one Plugins row (its own screen lists them), then About.
-                    SettingsBottomLinks(onOpenPlugins = onOpenPlugins, onOpenAbout = onOpenAbout)
+                    SettingsList()
                 }
                 BottomRow(modifier = Modifier.fillMaxWidth())
             }
@@ -71,27 +57,10 @@ fun SettingsScreen(
 }
 
 @Composable
-fun SettingsList(
-    onOpenWatchFace: () -> Unit = {},
-    onOpenWatchHealth: () -> Unit = {},
-    onOpenNotifications: () -> Unit = {},
-    onOpenWorkouts: () -> Unit = {},
-    onOpenTide: () -> Unit = {},
-) {
+fun SettingsList() {
     val settingsViewModel: SettingsViewModel = hiltViewModel()
 
     Column {
-        // The watch face and the health settings of the DW-H5600 family open from the top of Settings.
-        WatchInfoH5600Features.registry.let { h5600 ->
-            WatchHealthLinks(
-                onOpenWatchFace, onOpenWatchHealth, onOpenNotifications, onOpenWorkouts, onOpenTide,
-                showWatchFace = h5600.isAvailable(H5600Feature.WATCH_FACE),
-                showTide = h5600.isAvailable(H5600Feature.TIDE),
-                showWatchHealth = h5600.isAvailable(H5600Feature.WATCH_HEALTH_SETTINGS),
-                showNotifications = h5600.isAvailable(H5600Feature.NOTIFICATION_SETTINGS),
-                showWorkouts = h5600.isAvailable(H5600Feature.WORKOUT_SETTINGS),
-            )
-        }
         WatchFeature(id = "locale_card") {
             Locale(settingsViewModel::onSettingUpdated)
         }
@@ -104,21 +73,15 @@ fun SettingsList(
         WatchFeature(id = "power_saving_card") {
             PowerSavings(settingsViewModel::onSettingUpdated)
         }
-        WatchFeature(id = "font_card") {
-            Font(settingsViewModel::onSettingUpdated)
-        }
         WatchFeature(id = "time_adjustment_card") {
             TimeAdjustment(settingsViewModel::onSettingUpdated)
         }
-        PhoneNotificationsCard()
     }
 }
 
 @Composable
 fun BottomRow(modifier: Modifier, settingsViewModel: SettingsViewModel = hiltViewModel()) {
     val isModified by settingsViewModel.isModified.collectAsState()
-    // AUTO fills in basic watch settings (language, formats, light...), so it is only offered
-    // on watches that have them.
     val hasWatchSettings = LocalWatchFeatureManager.current.isFeatureSupported("settings.watch_settings")
     Column(
         modifier = modifier,
@@ -159,10 +122,4 @@ fun BottomRow(modifier: Modifier, settingsViewModel: SettingsViewModel = hiltVie
             Spacer(modifier = Modifier.weight(.5f))
         }
     }
-}
-
-@Preview(showBackground = true)
-@Composable
-fun PreviewSettingsScreen() {
-    SettingsScreen()
 }

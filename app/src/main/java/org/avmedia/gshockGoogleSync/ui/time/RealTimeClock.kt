@@ -16,11 +16,11 @@ fun RealTimeClock(modifier: Modifier = Modifier, offsetMs: Long = 0L) {
     // State to hold the current time
     var currentTime by remember(offsetMs) { mutableStateOf(getCurrentTime(getSystemTimeFormat(), offsetMs)) }
 
-    // LaunchedEffect to update time every second
+    // Align ticks to the exact NTP whole-second boundary so the on-screen clock stays in lockstep with the watch
     LaunchedEffect(offsetMs) {
         while (true) {
-            delay(1000L) // Delay for 1 second
             currentTime = getCurrentTime(getSystemTimeFormat(), offsetMs)
+            delay(millisUntilNextSecond(System.currentTimeMillis(), offsetMs))
         }
     }
 
@@ -39,6 +39,11 @@ enum class TimeFormat(val pattern: String) {
 fun getCurrentTime(format: TimeFormat, offsetMs: Long = 0L): String {
     val sdf = SimpleDateFormat(format.pattern, Locale.getDefault())
     return sdf.format(Date(System.currentTimeMillis() + offsetMs))
+}
+
+internal fun millisUntilNextSecond(nowMs: Long, offsetMs: Long): Long {
+    val remainder = Math.floorMod(nowMs + offsetMs, 1000L)
+    return 1000L - remainder
 }
 
 fun getSystemTimeFormat(): TimeFormat {

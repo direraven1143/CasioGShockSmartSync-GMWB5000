@@ -23,9 +23,8 @@ app/build
 
 .artifacts/
 
-# Gradle and Kotlin compiler files
+# Gradle files
 .gradle/
-.kotlin/
 build/
 
 # Local configuration file (sdk path, etc)

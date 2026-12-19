@@ -11,7 +11,11 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentWidth
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,12 +53,14 @@ fun TimeAdjustment(
     var notifyMe by remember { mutableStateOf(timeAdjustmentSetting.timeAdjustmentNotifications) }
     var adjustmentMinutes by remember { mutableStateOf(timeAdjustmentSetting.adjustmentTimeMinutes.toString()) }
     var fineAdjustment by remember { mutableIntStateOf(timeAdjustmentSetting.fineAdjustment) }
+    var ntpServer by remember { mutableStateOf(timeAdjustmentSetting.ntpServer) }
 
     LaunchedEffect(state) {
         timeAdjustment = timeAdjustmentSetting.timeAdjustment
         notifyMe = timeAdjustmentSetting.timeAdjustmentNotifications
         adjustmentMinutes = timeAdjustmentSetting.adjustmentTimeMinutes.toString()
         fineAdjustment = timeAdjustmentSetting.fineAdjustment
+        ntpServer = timeAdjustmentSetting.ntpServer
     }
 
     AppCard(
@@ -174,6 +180,57 @@ fun TimeAdjustment(
                         onUpdate(timeAdjustmentSetting.copy(fineAdjustment = newValue))
                     }
                 )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 12.dp, top = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    AppText(
+                        text = "NTP Server",
+                        fontSize = 18.sp,
+                        modifier = Modifier.padding(end = 6.dp)
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                    var showNtpDialog by remember { mutableStateOf(false) }
+                    AppTextLink(
+                        text = ntpServer.ifBlank { "time.cloudflare.com" },
+                        modifier = Modifier
+                            .clickable { showNtpDialog = true }
+                            .padding(6.dp)
+                    )
+                    if (showNtpDialog) {
+                        var draftServer by remember(ntpServer) { mutableStateOf(ntpServer) }
+                        AlertDialog(
+                            onDismissRequest = { showNtpDialog = false },
+                            title = { Text("NTP Server") },
+                            text = {
+                                OutlinedTextField(
+                                    value = draftServer,
+                                    onValueChange = { draftServer = it },
+                                    label = { Text("Hostname (e.g. time.cloudflare.com)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    val cleaned = draftServer.trim().ifBlank { "time.cloudflare.com" }
+                                    ntpServer = cleaned
+                                    onUpdate(timeAdjustmentSetting.copy(ntpServer = cleaned))
+                                    showNtpDialog = false
+                                }) {
+                                    Text("Save")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { showNtpDialog = false }) {
+                                    Text(stringResource(android.R.string.cancel))
+                                }
+                            }
+                        )
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()

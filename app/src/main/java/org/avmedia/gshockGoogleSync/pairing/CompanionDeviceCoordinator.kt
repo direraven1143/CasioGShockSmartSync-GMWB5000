@@ -1,6 +1,5 @@
 package org.avmedia.gshockGoogleSync.pairing
 
-import org.avmedia.gshockGoogleSync.session.BackgroundConnection
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
@@ -8,15 +7,14 @@ import android.location.LocationManager
 import android.os.Build
 import androidx.core.location.LocationManagerCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import org.avmedia.gshockGoogleSync.di.GShockRepository
+import org.avmedia.gshockGoogleSync.data.repository.GShockRepository
+import org.avmedia.gshockGoogleSync.services.WatchWakeLock
 import org.avmedia.gshockGoogleSync.utils.LocalDataStorage
 import org.avmedia.gshockapi.EventAction
 import org.avmedia.gshockapi.ProgressEvents
@@ -27,15 +25,12 @@ import javax.inject.Singleton
 @Singleton
 class CompanionDeviceCoordinator @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val repository: GShockRepository,
-    private val backgroundHealthRead: org.avmedia.gshockGoogleSync.session.BackgroundHealthRead
+    private val repository: GShockRepository
 ) {
     private val coordinatorScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var activeScanAddresses: Set<String>? = null
-    private val localStorageCleanupMutex = Mutex()
-
-    /** Addresses with an attempt loop running: a second request for the same watch joins the first. */
-    private val connecting = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    @Volatile
+    private var connectJob: kotlinx.coroutines.Job? = null
 
     init {
         ProgressEvents.subscribe(
@@ -47,22 +42,38 @@ class CompanionDeviceCoordinator @Inject constructor(
                     } else {
                         val normalizedAddress = address.uppercase()
                         Timber.i("Device appeared: $normalizedAddress")
-                        val name = LocalDataStorage.getDeviceName(context, normalizedAddress).orEmpty()
-                        val isAlwaysConnected = org.avmedia.gshockapi.WatchInfo.isAlwaysConnected(name)
-                        if (!org.avmedia.gshockGoogleSync.session.WatchList.admits(normalizedAddress)) {
-                            // The watch list is open for a pairing or another watch: this one waits.
-                            Timber.i("Watch list open: $normalizedAddress does not connect now")
-                        } else if (isAlwaysConnected && !org.avmedia.gshockGoogleSync.session.AlwaysConnectedAllow.isEnabled(normalizedAddress)) {
-                            // Its switch is off: it connects only for a background read of its health data, when no watch has been
-                            // connected for ten minutes (the app is not in use).
-                            if (backgroundHealthRead.mayStart(normalizedAddress, name)) {
-                                Timber.i("Background health read of $normalizedAddress ($name)")
-                                coordinatorScope.launch { connectWithRetries(normalizedAddress, background = true) }
-                            } else {
-                                Timber.i("Ignoring DeviceAppeared for always-connected watch $normalizedAddress ($name): switch OFF, no background read due")
-                            }
+                        WatchWakeLock.acquire(context)
+                        if (connectJob?.isActive == true) {
+                            Timber.d("Connection attempt already active for $normalizedAddress; ignoring duplicate DeviceAppeared")
                         } else {
-                            coordinatorScope.launch { connectWithRetries(normalizedAddress, background = false) }
+                            connectJob = coordinatorScope.launch {
+                                repository.stopScan()
+                                if (repository.isConnectedTo(normalizedAddress)) {
+                                    Timber.i("Device already connected. Skipping wait.")
+                                    return@launch
+                                }
+
+                                val windowEnd = System.currentTimeMillis() + CONNECTION_WINDOW_MS
+                                var attempt = 0
+                                while (System.currentTimeMillis() < windowEnd && !repository.isConnectedTo(normalizedAddress)) {
+                                    attempt++
+                                    try {
+                                        Timber.i("$normalizedAddress connection attempt $attempt")
+                                        repository.waitForConnection(normalizedAddress)
+                                        LocalDataStorage.put(
+                                            context, "LastDeviceName", org.avmedia.gshockapi.WatchInfo.name
+                                        )
+                                        return@launch
+                                    } catch (cancelled: CancellationException) {
+                                        throw cancelled
+                                    } catch (error: Exception) {
+                                        Timber.w("Attempt $attempt refused for $normalizedAddress: ${error.message}")
+                                        repository.disconnect()
+                                        delay(CONNECTION_RETRY_DELAY_MS)
+                                    }
+                                }
+                                Timber.i("Advertising window closed without a connection for $normalizedAddress")
+                            }
                         }
                     }
                 },
@@ -78,93 +89,17 @@ class CompanionDeviceCoordinator @Inject constructor(
         )
     }
 
-    /** Connects [address] now (a watch chosen from the watch list), retrying while it advertises. */
-    fun connectNow(address: String) {
-        coordinatorScope.launch { connectWithRetries(address.uppercase(), background = false) }
-    }
-
-    private suspend fun connectWithRetries(normalizedAddress: String, background: Boolean) {
-        if (!connecting.add(normalizedAddress)) {
-            Timber.i("Already connecting to $normalizedAddress")
-            return
-        }
-        try {
-            attemptConnection(normalizedAddress, background)
-        } finally {
-            connecting.remove(normalizedAddress)
-            if (background) BackgroundConnection.active = false
-        }
-    }
-
-    private suspend fun attemptConnection(normalizedAddress: String, background: Boolean) {
-        // Our own gate is gone: an always-connected watch is always admitted. A background window only marks the read.
-        Timber.i("Stopping foreground BLE discovery before connecting to $normalizedAddress")
-        repository.stopScan()
-        // Only this watch counts. Any other connected watch must not block this one.
-        if (repository.isConnectedTo(normalizedAddress)) {
-            Timber.i("Device already connected. Skipping wait.")
-            return
-        }
-
-        if (background) {
-            BackgroundConnection.active = true
-            backgroundHealthRead.noteAttempt(normalizedAddress)
-        }
-
-        // Like the official app: while the watch is advertising, retry quickly. A refused
-        // attempt fails within about 0.1 s, so a short interval is enough.
-        val windowEnd = System.currentTimeMillis() + CONNECTION_WINDOW_MS
-        var attempt = 0
-        while (System.currentTimeMillis() < windowEnd && !repository.isConnectedTo(normalizedAddress)) {
-            if (!org.avmedia.gshockGoogleSync.session.WatchList.admits(normalizedAddress)) {
-                Timber.i("Watch list open: stopping the attempts for $normalizedAddress")
-                break
-            }
-            attempt++
-            try {
-                Timber.i("$normalizedAddress connection attempt $attempt")
-                repository.waitForConnection(normalizedAddress)
-                if (background) {
-                    // A background read: it reads the LifeLog and lets the watch go. It is not the watch the screen shows.
-                    try {
-                        backgroundHealthRead.readAndDisconnect(normalizedAddress)
-                    } finally {
-                        BackgroundConnection.active = false
-                    }
-                    return
-                }
-                // The watch that just connected is the one the screen shows after it disconnects.
-                LocalDataStorage.put(context, "LastDeviceName", org.avmedia.gshockapi.WatchInfo.name)
-                // The keep-alive holds the watch; LifeLog is read on-demand on the Health Screen.
-                BackgroundConnection.active = false
-                return
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                Timber.w("Attempt $attempt refused for $normalizedAddress: ${error.message}")
-                repository.disconnect()
-                delay(CONNECTION_RETRY_DELAY_MS)
-            }
-        }
-        BackgroundConnection.active = false
-        Timber.i("Advertising window closed without a connection for $normalizedAddress")
-    }
-
     suspend fun init() {
-        ensureLocalStorageCleaned()
+        cleanupLocalStorage()
         syncAssociations()
     }
 
-    suspend fun ensureLocalStorageCleaned() {
-        localStorageCleanupMutex.withLock {
-            val repositoryAssociations = repository.getAssociations(context)
-                .mapTo(mutableSetOf(), ::normalizedBluetoothAddress)
-            val localAddresses = LocalDataStorage.getDeviceAddresses(context)
-            localAddresses.filter { normalizedBluetoothAddress(it) !in repositoryAssociations }
-                .forEach { address ->
-                    Timber.i("Cleaning up orphaned local association: $address")
-                    LocalDataStorage.removeDeviceAddress(context, address)
-                }
+    private suspend fun cleanupLocalStorage() {
+        val repositoryAssociations = repository.getAssociations(context)
+        val localAddresses = LocalDataStorage.getDeviceAddresses(context)
+        localAddresses.filter { it !in repositoryAssociations }.forEach { address ->
+            Timber.i("Cleaning up orphaned local association: $address")
+            LocalDataStorage.removeDeviceAddress(context, address)
         }
     }
 
@@ -187,14 +122,13 @@ class CompanionDeviceCoordinator @Inject constructor(
             }
         }
 
-        // CDM is authoritative for newly paired devices; local storage updates may
-        // still be in flight when this synchronization runs.
         val activeAddresses = (
-                LocalDataStorage.getDeviceAddresses(context) + systemAssociations.map { it.address }
-                ).map { it.uppercase() }.toSet()
+            LocalDataStorage.getDeviceAddresses(context) + systemAssociations.map { it.address }
+        ).map { it.uppercase() }.toSet()
 
-        if (!isLocationEnabled()) {
-            Timber.w("Location Services disabled — notifying user.")
+        // Only Android <= 11 requires Location Services to be enabled for BLE scanning.
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && !isLocationEnabled()) {
+            Timber.w("Location Services disabled on API ${Build.VERSION.SDK_INT} — notifying user.")
             ProgressEvents.onNext("LocationServicesDisabled")
             return
         }
@@ -276,7 +210,7 @@ class CompanionDeviceCoordinator @Inject constructor(
             intent,
             android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE
         )
-        repository.startFallbackScan(context, addresses, pendingIntent)
+        WatchCompanionHelper.startLowPowerFallbackScan(context, addresses, pendingIntent)
         activeScanAddresses = normalizedAddresses.takeIf { addresses.isNotEmpty() }
     }
 
@@ -305,9 +239,6 @@ class CompanionDeviceCoordinator @Inject constructor(
         const val CONNECTION_WINDOW_MS = 120_000L
     }
 }
-
-private fun normalizedBluetoothAddress(address: String): String =
-    address.uppercase().filter(Char::isLetterOrDigit)
 
 object CompanionDeviceEventGate {
     private const val DEDUP_WINDOW_MS = 5_000L

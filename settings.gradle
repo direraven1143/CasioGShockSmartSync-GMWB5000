@@ -16,24 +16,5 @@ dependencyResolutionManagement {
         maven { url = "https://jitpack.io" }
     }
 }
-rootProject.name = "Casio GShock Smart Sync"
-include ':app',
-        ':h5600-support',
-        ':ui-common'
-
-// The plugin interface and the plugins come from ExcuseMi/smartsync-plugins through JitPack (gradle/libs.versions.toml).
-// For fast work on both: -PsmartsyncPluginsDir=../smartsync-plugins (or that line in ~/.gradle/gradle.properties)
-// builds them from that checkout instead.
-def smartsyncPluginsDir = providers.gradleProperty('smartsyncPluginsDir').orNull
-if (smartsyncPluginsDir != null) {
-    if (!file("$smartsyncPluginsDir/plugin-api/build.gradle").exists()) {
-        throw new GradleException("smartsyncPluginsDir=$smartsyncPluginsDir is not a checkout of smartsync-plugins")
-    }
-    includeBuild(smartsyncPluginsDir) {
-        dependencySubstitution {
-            ['plugin-api', 'homeassistant', 'healthconnect', 'trmnl'].each { m ->
-                substitute module("com.github.ExcuseMi.smartsync-plugins:$m") using project(":$m")
-            }
-        }
-    }
-}
+rootProject.name = "GMW-B5000 Sync"
+include ':app'

@@ -3,29 +3,21 @@ package org.avmedia.gshockGoogleSync.services
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import org.avmedia.gshockGoogleSync.GShockApplication
 import timber.log.Timber
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        // 1. Explicitly check the action at the entry point to satisfy the linter
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) {
+        val action = intent.action
+        if (action != Intent.ACTION_BOOT_COMPLETED && action != Intent.ACTION_MY_PACKAGE_REPLACED) {
             return
         }
 
-        handleIntent(context, intent)
-            .onSuccess { /* Success case handled silently */ }
-            .onFailure { error ->
-                Timber.e("Failed to handle boot: ${error.message}")
-            }
-    }
-
-    private fun handleIntent(context: Context, intent: Intent): Result<Unit> = runCatching {
-        when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED -> handleBootCompleted(context)
-            else -> Unit
+        Timber.i("BootReceiver: received %s — initializing companion device sync", action)
+        runCatching {
+            (context.applicationContext as? GShockApplication)?.init()
+        }.onFailure { error ->
+            Timber.e(error, "BootReceiver: failed to initialize app")
         }
-    }
-
-    private fun handleBootCompleted(context: Context) {
     }
 }

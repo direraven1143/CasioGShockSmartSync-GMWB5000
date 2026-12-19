@@ -6,7 +6,6 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.RequiresApi
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -31,46 +30,36 @@ fun CheckPermissions(onPermissionsGranted: @Composable () -> Unit) {
 
     fun getRequiredPermissions(): Array<String> {
         return mutableListOf<String>().apply {
-            add(Manifest.permission.ACCESS_COARSE_LOCATION)
             if (Build.VERSION.SDK_INT <= Build.VERSION_CODES.R) {
                 add(Manifest.permission.ACCESS_FINE_LOCATION)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                addAll(
-                    listOf(
-                        Manifest.permission.BLUETOOTH_SCAN,
-                        Manifest.permission.BLUETOOTH_CONNECT,
-                    )
-                )
-                add(Manifest.permission.REQUEST_COMPANION_PROFILE_WATCH)
+                add(Manifest.permission.BLUETOOTH_SCAN)
+                add(Manifest.permission.BLUETOOTH_CONNECT)
             }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 add(Manifest.permission.POST_NOTIFICATIONS)
             }
-            add(Manifest.permission.RECORD_AUDIO)
         }.toTypedArray()
     }
 
-    val initialPermissions = getRequiredPermissions()
+    val initialPermissions = remember { getRequiredPermissions() }
 
-    // State to track if permissions are granted
     var permissionsGranted by remember { mutableStateOf(false) }
     var showRationaleDialog by remember { mutableStateOf(false) }
     var permanentlyDenied by remember { mutableStateOf(false) }
 
-    // Launcher for requesting permissions
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions(),
         onResult = { permissions ->
             permissionsGranted = permissions.values.all { it }
-            showRationaleDialog = permissions.values.any {
-                !it && activity.shouldShowRequestPermissionRationale(initialPermissions[0])
+            showRationaleDialog = permissions.entries.any { (perm, granted) ->
+                !granted && activity.shouldShowRequestPermissionRationale(perm)
             }
             permanentlyDenied = !permissionsGranted && !showRationaleDialog
         }
     )
 
-    // Check permissions before launching the request
     LaunchedEffect(Unit) {
         val arePermissionsGranted = initialPermissions.all {
             ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED
@@ -83,34 +72,25 @@ fun CheckPermissions(onPermissionsGranted: @Composable () -> Unit) {
         }
     }
 
-    // Trigger callbacks based on permission status
     if (permissionsGranted) {
         onPermissionsGranted()
     }
 
-    // Show rationale dialog if needed
     if (showRationaleDialog) {
         AlertDialog(
-            onDismissRequest = { /* Do nothing */ },
+            onDismissRequest = {},
             title = { Text(text = "Permissions Required") },
-            text = { Text("This app needs location and Bluetooth permissions to function properly.") },
+            text = { Text("This app needs Bluetooth and notification permissions to sync your GMW-B5000.") },
             confirmButton = {
-                AppButton(
-                    "Retry",
-                    onClick = {
-                        launcher.launch(initialPermissions)
-                    })
+                AppButton("Retry", onClick = { launcher.launch(initialPermissions) })
             },
             dismissButton = {
-                AppButton("Exit", onClick = {
-                    activity.finish()  // Exit if user doesn't want to grant permissions
-                })
+                AppButton("Exit", onClick = { activity.finish() })
             }
         )
     }
 
     if (permanentlyDenied) {
-
         AppSnackbar(
             stringResource(
                 R.string.permissions_are_permanently_denied_please_enable_them_in_the_app_settings
@@ -119,4 +99,3 @@ fun CheckPermissions(onPermissionsGranted: @Composable () -> Unit) {
         Timer("SettingUp", false).schedule(6000) { activity.finish() }
     }
 }
-
