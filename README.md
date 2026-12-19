@@ -94,6 +94,8 @@ export ANDROID_HOME=/path/to/android-sdk
 
 This fork is licensed under the **Apache License 2.0** — see [LICENSE](LICENSE) and [NOTICE](NOTICE).
 
+Fork changes were developed with contributions from **Gemini** (AI coding assistant).
+
 All original architecture, BLE protocol reverse-engineering, and core app functionality are created and maintained by **Ivo Zivkov** in:
 - [izivkov/CasioGShockSmartSync](https://github.com/izivkov/CasioGShockSmartSync)
 - [izivkov/GShockAPI](https://github.com/izivkov/GShockAPI)
