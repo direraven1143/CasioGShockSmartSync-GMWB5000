@@ -86,7 +86,7 @@ export ANDROID_HOME=/path/to/android-sdk
 ./gradlew :app:assembleRelease
 ```
 
-> **Signing note:** `app/build.gradle` currently sets `release.signingConfig` to `signingConfigs.debug` so `./gradlew :app:assembleRelease` works out of the box. Before distributing public APKs, configure your own release keystore so users can verify signatures and upgrade cleanly across versions.
+> **Signing note:** Release builds automatically use `signingConfigs.release` when `KEYSTORE_PATH` (default `app/release.keystore`), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` are set, and fall back to `signingConfigs.debug` for local builds without a keystore. GitHub Releases signed by Actions require the `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, and `KEY_PASSWORD` repository secrets.
 
 ---
 
