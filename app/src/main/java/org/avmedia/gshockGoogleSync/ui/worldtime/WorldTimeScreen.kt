@@ -154,6 +154,11 @@ private fun WorldTimeSlotCard(
                         text = "${slot.zoneId} — $previewTime",
                         fontSize = 13.sp
                     )
+                } else if (slot.cityName.isBlank() && !slot.raw1FHex.isNullOrBlank()) {
+                    AppText(
+                        text = "Raw: ${slot.raw1FHex}",
+                        fontSize = 11.sp
+                    )
                 }
             }
             AppText(text = "Change", fontSize = 14.sp)

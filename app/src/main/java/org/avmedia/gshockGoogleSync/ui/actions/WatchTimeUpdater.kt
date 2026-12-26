@@ -65,12 +65,33 @@ class WatchTimeUpdater @Inject constructor(
         syncTimezoneAndWorldCitiesChecked(currentTimeZone, casioTz)
 
         // BLE queue is now completely drained — sample NTP-corrected UTC right before writing 0x09.
-        val exactUtcMs = System.currentTimeMillis() + ntpResult.offsetMs + fineAdjustment
-        val localDateTime = buildExactLocalDateTime(exactUtcMs, casioTz.zoneId)
-        val timeCommand = TimeIOFunctional.buildTimeCommand(localDateTime)
-        Connection.writeInOrder(GetSetMode.SET, timeCommand)
+        sendCurrentTimeCommand(ntpResult.offsetMs, fineAdjustment, casioTz.zoneId)
 
         return ntpResult
+    }
+
+    /**
+     * Transmits `CASIO_CURRENT_TIME` (0x09) using the NTP-corrected clock for the phone's live
+     * timezone. Also used by WorldTimeRepository to commit a 0x1D/0x1E/0x1F city-table write on
+     * the GMW-B5000, which stages 0x1F city names until 0x09 is received.
+     */
+    suspend fun sendCurrentTimeOnly(): NtpSyncResult {
+        val fineAdjustment = LocalDataStorage.getFineTimeAdjustment(context)
+        val ntpResult = sntpClient.fetchClockOffset()
+        val casioTz = CasioTimeZoneHelper.findTimeZone(TimeZone.getDefault().id)
+        sendCurrentTimeCommand(ntpResult.offsetMs, fineAdjustment, casioTz.zoneId)
+        return ntpResult
+    }
+
+    private suspend fun sendCurrentTimeCommand(
+        ntpOffsetMs: Long,
+        fineAdjustmentMs: Int,
+        zoneId: ZoneId
+    ) {
+        val exactUtcMs = System.currentTimeMillis() + ntpOffsetMs + fineAdjustmentMs
+        val localDateTime = buildExactLocalDateTime(exactUtcMs, zoneId)
+        val timeCommand = TimeIOFunctional.buildTimeCommand(localDateTime)
+        Connection.writeInOrder(GetSetMode.SET, timeCommand)
     }
 
     private suspend fun syncTimezoneAndWorldCitiesChecked(

@@ -15,8 +15,8 @@ android {
         applicationId = "org.avmedia.gmwb5000sync"
         minSdk = 26
         targetSdk = 37
-        versionCode = 7
-        versionName = "1.0.6-gmwb5000"
+        versionCode = 8
+        versionName = "1.0.7-gmwb5000"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

@@ -1,6 +1,7 @@
 package org.avmedia.gshockGoogleSync.ui.worldtime
 
 import kotlinx.coroutines.delay
+import org.avmedia.gshockGoogleSync.ui.actions.WatchTimeUpdater
 import org.avmedia.gshockapi.WatchInfo
 import org.avmedia.gshockapi.ble.Connection
 import org.avmedia.gshockapi.ble.GetSetMode
@@ -19,7 +20,8 @@ import javax.inject.Singleton
 data class WorldTimeSlot(
     val slot: Int, // 1..5 on GMW-B5000 (slot 0 is Home Time)
     val cityName: String,
-    val zoneId: String? = null
+    val zoneId: String? = null,
+    val raw1FHex: String? = null
 )
 
 /**
@@ -28,14 +30,16 @@ data class WorldTimeSlot(
  * in order via [Connection.writeInOrder].
  */
 @Singleton
-class WorldTimeRepository @Inject constructor() {
+class WorldTimeRepository @Inject constructor(
+    private val watchTimeUpdater: WatchTimeUpdater
+) {
 
     suspend fun readWorldTimes(): List<WorldTimeSlot> {
         val slots = mutableListOf<WorldTimeSlot>()
         for (slot in 1..WORLD_CITY_COUNT) {
             val raw = WorldCitiesIO.request(slot)
             val cityName = decodeCityName(raw)
-            slots.add(WorldTimeSlot(slot = slot, cityName = cityName))
+            slots.add(WorldTimeSlot(slot = slot, cityName = cityName, raw1FHex = raw))
         }
         return slots
     }
@@ -97,7 +101,8 @@ class WorldTimeRepository @Inject constructor() {
             }
         }
 
-        // Transmit the complete 15-register Casio batch in strict order, awaiting each BLE write.
+        // Transmit the complete 15-register Casio batch in strict order, awaiting each BLE write,
+        // then commit the staged city table with 0x09 (CASIO_CURRENT_TIME).
         for (payload in current1D) {
             writeHexCheckedAndInvalidate(payload)
         }
@@ -107,6 +112,7 @@ class WorldTimeRepository @Inject constructor() {
         for (payload in current1F) {
             writeHexCheckedAndInvalidate(payload)
         }
+        watchTimeUpdater.sendCurrentTimeOnly()
 
         // Allow the watch to commit the city table before reading back.
         delay(COMMIT_SETTLE_DELAY_MS)
