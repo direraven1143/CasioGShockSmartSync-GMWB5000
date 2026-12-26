@@ -72,13 +72,18 @@ class WorldTimeViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             _state.update { it.copy(isSaving = true) }
             runCatching {
-                updates.entries.sortedBy { it.key }.forEach { (slot, zoneId) ->
-                    worldTimeRepository.writeWorldTimeSlot(slot, zoneId)
-                }
+                worldTimeRepository.writeWorldTimeSlots(updates)
                 worldTimeRepository.readWorldTimes()
             }.onSuccess { refreshed ->
+                val missingSlots = updates.keys.filter { slot ->
+                    refreshed.find { it.slot == slot }?.cityName.isNullOrBlank()
+                }
                 _state.update { it.copy(slots = refreshed, pendingUpdates = emptyMap(), isSaving = false) }
-                AppSnackbar("World Times updated on watch")
+                if (missingSlots.isEmpty()) {
+                    AppSnackbar("World Times updated on watch")
+                } else {
+                    AppSnackbar("Watch did not save WT slot(s): ${missingSlots.joinToString()}")
+                }
             }.onFailure { e ->
                 Timber.e(e, "Failed to write world times")
                 _state.update { it.copy(isSaving = false) }
